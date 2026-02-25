@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bloom Garden</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Crimson+Pro:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --soil: #5c3d2e;
+    --soil-light: #7a5340;
+    --sky1: #fde8d8;
+    --sky2: #f9c9b0;
+    --sky3: #f4a97e;
+    --leaf: #4a7c59;
+    --leaf-dark: #2d5a40;
+    --petal-colors: #f28b82, #ff9e80, #ffcc80, #a8d8a8, #81d4fa, #ce93d8, #f48fb1;
+    --gold: #d4a017;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Crimson Pro', serif;
+    background: linear-gradient(180deg, #ffe0cc 0%, #ffd0b0 50%, #c8a882 70%, #5c3d2e 70%);
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ctext y='28' font-size='28'%3E🌱%3C/text%3E%3C/svg%3E") 8 28, auto;
+    user-select: none;
+  }
+
+  /* Sky clouds */
+  .clouds {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 50vh;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .cloud {
+    position: absolute;
+    border-radius: 50px;
+    background: rgba(255,255,255,0.5);
+    filter: blur(8px);
+    animation: drift linear infinite;
+  }
+
+  @keyframes drift {
+    from { transform: translateX(-200px); }
+    to { transform: translateX(110vw); }
+  }
+
+  /* UI */
+  .header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 32px;
+    background: linear-gradient(to bottom, rgba(253,232,216,0.95), transparent);
+  }
+
+  .title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    font-style: italic;
+    color: #5c3d2e;
+    letter-spacing: 0.02em;
+  }
+
+  .stats {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .stat {
+    text-align: center;
+    color: #5c3d2e;
+  }
+
+  .stat-value {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    display: block;
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    opacity: 0.7;
+  }
+
+  .controls {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    background: rgba(92,61,46,0.85);
+    backdrop-filter: blur(8px);
+    border-radius: 50px;
+    padding: 12px 24px;
+    border: 1px solid rgba(212,160,23,0.3);
+  }
+
+  .btn {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.9rem;
+    font-style: italic;
+    color: #fde8d8;
+    background: none;
+    border: 1px solid rgba(253,232,216,0.3);
+    border-radius: 30px;
+    padding: 8px 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn:hover { background: rgba(253,232,216,0.15); border-color: rgba(253,232,216,0.6); }
+  .btn.active { background: rgba(212,160,23,0.3); border-color: #d4a017; color: #ffd080; }
+
+  .seed-btn {
+    font-size: 1.2rem;
+    padding: 6px 14px;
+  }
+
+  .water-btn { font-size: 1.5rem; padding: 6px 14px; }
+
+  .divider {
+    width: 1px;
+    height: 30px;
+    background: rgba(253,232,216,0.2);
+  }
+
+  /* Garden */
+  .garden {
+    position: fixed;
+    top: 50%; left: 0; right: 0;
+    transform: translateY(-50%);
+    height: 30vh;
+    z-index: 1;
+  }
+
+  .soil-surface {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 8px;
+    background: #7a5340;
+    border-radius: 4px 4px 0 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  .flower-plot {
+    position: absolute;
+    bottom: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    cursor: pointer;
+    transition: filter 0.2s;
+  }
+
+  .flower-plot:hover { filter: brightness(1.1); }
+
+  /* Flower SVG parts */
+  .flower-svg {
+    position: absolute;
+    bottom: 0;
+    pointer-events: none;
+    transition: transform 0.3s ease;
+    transform-origin: bottom center;
+  }
+
+  .flower-svg:hover { transform: scale(1.05); }
+
+  /* Particles */
+  .particle {
+    position: fixed;
+    pointer-events: none;
+    z-index: 200;
+    font-size: 1.2rem;
+    animation: floatUp 1.5s ease-out forwards;
+  }
+
+  @keyframes floatUp {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-80px) scale(0.5); }
+  }
+
+  .popup {
+    position: fixed;
+    pointer-events: none;
+    z-index: 200;
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 1.1rem;
+    color: #d4a017;
+    animation: popUp 1.2s ease-out forwards;
+  }
+
+  @keyframes popUp {
+    0% { opacity: 0; transform: translateY(0) scale(0.8); }
+    20% { opacity: 1; transform: translateY(-10px) scale(1.1); }
+    80% { opacity: 1; transform: translateY(-30px) scale(1); }
+    100% { opacity: 0; transform: translateY(-50px) scale(0.9); }
+  }
+
+  /* Weather */
+  .weather-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+
+  .weather-overlay.active { opacity: 1; }
+
+  .raindrop {
+    position: absolute;
+    width: 2px;
+    background: linear-gradient(to bottom, transparent, rgba(130,180,255,0.7));
+    border-radius: 2px;
+    animation: rain linear infinite;
+  }
+
+  @keyframes rain {
+    from { top: -20px; }
+    to { top: 110vh; }
+  }
+
+  /* Sun glow */
+  .sun {
+    position: fixed;
+    top: 30px; right: 80px;
+    width: 60px; height: 60px;
+    background: radial-gradient(circle, #ffd700, #ff9500);
+    border-radius: 50%;
+    box-shadow: 0 0 30px 15px rgba(255,200,0,0.3), 0 0 60px 30px rgba(255,160,0,0.15);
+    z-index: 5;
+    animation: sunPulse 4s ease-in-out infinite;
+  }
+
+  @keyframes sunPulse {
+    0%, 100% { box-shadow: 0 0 30px 15px rgba(255,200,0,0.3), 0 0 60px 30px rgba(255,160,0,0.15); }
+    50% { box-shadow: 0 0 40px 20px rgba(255,200,0,0.4), 0 0 80px 40px rgba(255,160,0,0.2); }
+  }
+
+  .instruction {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: rgba(92,61,46,0.5);
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 1.4rem;
+    pointer-events: none;
+    z-index: 5;
+    transition: opacity 1s;
+  }
+
+  .grow-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(74,124,89,0.4);
+    animation: growRing 0.8s ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes growRing {
+    from { width: 10px; height: 10px; opacity: 0.8; transform: translate(-50%, -50%); }
+    to { width: 80px; height: 80px; opacity: 0; transform: translate(-50%, -50%); }
+  }
+</style>
+</head>
+<body>
+
+<div class="clouds" id="clouds"></div>
+<div class="sun"></div>
+<div class="weather-overlay" id="weatherOverlay"></div>
+
+<header class="header">
+  <div class="title">Bloom Garden</div>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-value" id="flowerCount">0</span>
+      <span class="stat-label">Flowers</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="seedCount">5</span>
+      <span class="stat-label">Seeds</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="dayCount">1</span>
+      <span class="stat-label">Day</span>
+    </div>
+  </div>
+</header>
+
+<div class="garden" id="garden">
+  <div class="soil-surface"></div>
+</div>
+
+<div class="instruction" id="instruction">Click the soil to plant a seed 🌱</div>
+
+<div class="controls">
+  <button class="btn seed-btn active" id="plantBtn" onclick="setTool('plant')">🌱 Plant</button>
+  <button class="btn water-btn" id="waterBtn" onclick="setTool('water')">💧 Water</button>
+  <div class="divider"></div>
+  <button class="btn" onclick="nextDay()">Next Day ☀️</button>
+  <div class="divider"></div>
+  <button class="btn" onclick="rainEvent()">🌧 Rain</button>
+</div>
+
+<script>
+const COLORS = [
+  '#f28b82','#ff9e80','#ffcc80','#a8d8a8','#81d4fa','#ce93d8','#f48fb1',
+  '#ef9a9a','#80cbc4','#ffab91','#b39ddb','#80deea'
+];
+
+const PETAL_SHAPES = [
+  // round
+  (r,c) => `<ellipse cx="${r}" cy="0" rx="${r*0.6}" ry="${r*0.4}" fill="${c}" opacity="0.9"/>`,
+  // pointed
+  (r,c) => `<path d="M0,0 Q${r*0.3},-${r*0.3} ${r},0 Q${r*0.3},${r*0.3} 0,0" fill="${c}" opacity="0.9"/>`,
+  // heart-like
+  (r,c) => `<path d="M0,0 C${r*0.2},-${r*0.5} ${r},-${r*0.5} ${r},0 C${r},${r*0.3} ${r*0.5},${r*0.4} 0,0" fill="${c}" opacity="0.9"/>`,
+];
+
+let tool = 'plant';
+let seeds = 5;
+let flowers = [];
+let day = 1;
+let flowerCount = 0;
+let hasPlanted = false;
+
+function setTool(t) {
+  tool = t;
+  document.getElementById('plantBtn').classList.toggle('active', t === 'plant');
+  document.getElementById('waterBtn').classList.toggle('active', t === 'water');
+  document.body.style.cursor = t === 'water'
+    ? `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ctext y='28' font-size='28'%3E💧%3C/text%3E%3C/svg%3E") 8 28, auto`
+    : `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ctext y='28' font-size='28'%3E🌱%3C/text%3E%3C/svg%3E") 8 28, auto`;
+}
+
+function spawnCloud() {
+  const cloud = document.createElement('div');
+  cloud.className = 'cloud';
+  const h = 20 + Math.random() * 40;
+  const w = 80 + Math.random() * 160;
+  cloud.style.cssText = `
+    top: ${Math.random() * 35}vh;
+    height: ${h}px; width: ${w}px;
+    opacity: ${0.2 + Math.random() * 0.4};
+    animation-duration: ${30 + Math.random() * 40}s;
+    animation-delay: -${Math.random() * 40}s;
+  `;
+  document.getElementById('clouds').appendChild(cloud);
+}
+
+for (let i = 0; i < 5; i++) spawnCloud();
+
+function createFlowerSVG(flower) {
+  const { x, stage, color, petalCount, petalShape, stemHeight, swayOffset } = flower;
+  const el = flower.el;
+
+  const sh = Math.round(stemHeight * (stage / 5));
+  const showFlower = stage >= 3;
+  const r = stage >= 5 ? 28 : stage >= 4 ? 20 : 12;
+  const cr = stage >= 5 ? 10 : 7;
+
+  const petalFn = PETAL_SHAPES[petalShape];
+  let petals = '';
+  if (showFlower) {
+    for (let i = 0; i < petalCount; i++) {
+      const angle = (360 / petalCount) * i;
+      petals += `<g transform="rotate(${angle})">${petalFn(r, color)}</g>`;
+    }
+  }
+
+  const leafStage = stage >= 2 ? 1 : 0;
+  // In the SVG: bottom = sh+r+10, stem goes from bottom up to y=r+5 (flower center)
+  const stemTop = r + 5;
+  const stemBottom = sh + r + 10;
+  const leaf1Y = stemBottom - Math.round(sh * 0.45);
+  const leaf2Y = stemBottom - Math.round(sh * 0.65);
+  const totalH = sh + r * 2 + 10;
+
+  el.innerHTML = `<svg width="80" height="${totalH}" style="overflow:visible;animation:sway${swayOffset} ${3 + swayOffset * 0.5}s ease-in-out infinite alternate;transform-origin:bottom center;" viewBox="0 0 80 ${totalH}">
+    <defs>
+      <style>
+        @keyframes sway${swayOffset} {
+          from { transform: rotate(-${1 + swayOffset}deg); }
+          to { transform: rotate(${1 + swayOffset}deg); }
+        }
+      </style>
+    </defs>
+    <!-- stem from bottom to flower head -->
+    <line x1="40" y1="${stemBottom}" x2="40" y2="${stemTop}" stroke="#4a7c59" stroke-width="3" stroke-linecap="round"/>
+    ${leafStage ? `
+      <ellipse cx="25" cy="${leaf1Y}" rx="14" ry="7" fill="#4a7c59" opacity="0.85" transform="rotate(-30,25,${leaf1Y})"/>
+      ${stage >= 3 ? `<ellipse cx="55" cy="${leaf2Y}" rx="12" ry="6" fill="#5a8c69" opacity="0.75" transform="rotate(25,55,${leaf2Y})"/>` : ''}
+    ` : ''}
+    ${showFlower ? `
+      <g transform="translate(40,${stemTop})">
+        ${petals}
+        <circle cx="0" cy="0" r="${cr}" fill="${stage >= 5 ? '#ffd700' : '#fff9c4'}" stroke="${color}" stroke-width="1.5"/>
+      </g>
+    ` : stage >= 1 ? `<circle cx="40" cy="${stemTop}" r="5" fill="#a8d55a"/>` : ''}
+  </svg>`;
+}
+
+function plantFlower(x, y) {
+  if (seeds <= 0) {
+    showPopup(x, y, 'No seeds! Wait for next day 🌱', '#c97c5d');
+    return;
+  }
+  if (flowers.length >= 18) {
+    showPopup(x, y, 'Garden is full! ✨', '#c97c5d');
+    return;
+  }
+
+  seeds--;
+  updateUI();
+  hasPlanted = true;
+  document.getElementById('instruction').style.opacity = '0';
+
+  const el = document.createElement('div');
+  el.className = 'flower-plot';
+  el.style.cssText = `left: ${x - 40}px; bottom: 0; width: 80px; height: 100%;`;
+
+  const flower = {
+    x, el,
+    stage: 1,
+    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+    petalCount: 5 + Math.floor(Math.random() * 5),
+    petalShape: Math.floor(Math.random() * PETAL_SHAPES.length),
+    stemHeight: 80 + Math.floor(Math.random() * 60),
+    water: 0,
+    watered: false,
+    swayOffset: Math.random() * 2,
+    bloomed: false,
+  };
+
+  el.onclick = (e) => {
+    e.stopPropagation();
+    if (tool === 'water') waterFlower(flower, e.clientX, e.clientY);
+  };
+
+  document.getElementById('garden').appendChild(el);
+  flowers.push(flower);
+  createFlowerSVG(flower);
+
+  // Ring effect
+  spawnRing(x, document.getElementById('garden').getBoundingClientRect().top);
+  showPopup(x, window.innerHeight - 120, '+1 seed planted!', '#4a7c59');
+}
+
+function waterFlower(flower, x, y) {
+  if (flower.watered) {
+    showPopup(x, y, 'Already watered today 💦', '#81d4fa');
+    return;
+  }
+  flower.water++;
+  flower.watered = true;
+  spawnParticles(x, y, ['💧','💦','🌊'], 3);
+  showPopup(x, y, '+Water', '#81d4fa');
+
+  if (flower.stage < 5 && flower.water >= 1) {
+    flower.stage = Math.min(5, flower.stage + 1);
+    if (flower.stage === 5 && !flower.bloomed) {
+      flower.bloomed = true;
+      flowerCount++;
+      updateUI();
+      setTimeout(() => spawnParticles(x, y, ['🌸','✨','⭐','🌟'], 8), 200);
+      showPopup(x, y - 30, 'Bloomed! 🌸', '#d4a017');
+    }
+    createFlowerSVG(flower);
+  }
+}
+
+function nextDay() {
+  day++;
+  // Reset watering
+  flowers.forEach(f => { f.watered = false; });
+  // Grow unwatered flowers slowly
+  flowers.forEach(f => {
+    if (!f.watered && f.stage > 0 && f.stage < 5) {
+      // slight chance to grow anyway
+      if (Math.random() < 0.3) {
+        f.stage = Math.min(5, f.stage + 1);
+        if (f.stage === 5 && !f.bloomed) {
+          f.bloomed = true;
+          flowerCount++;
+        }
+        createFlowerSVG(f);
+      }
+    }
+  });
+  // Gain seeds
+  seeds += 3;
+  updateUI();
+  showPopup(window.innerWidth / 2, window.innerHeight / 2, `Day ${day} 🌅`, '#d4a017');
+  spawnParticles(window.innerWidth / 2, window.innerHeight / 2, ['☀️','🌤','✨'], 5);
+}
+
+function rainEvent() {
+  const overlay = document.getElementById('weatherOverlay');
+  overlay.innerHTML = '';
+  for (let i = 0; i < 40; i++) {
+    const drop = document.createElement('div');
+    drop.className = 'raindrop';
+    const h = 10 + Math.random() * 20;
+    drop.style.cssText = `
+      left: ${Math.random() * 100}vw;
+      height: ${h}px;
+      animation-duration: ${0.4 + Math.random() * 0.4}s;
+      animation-delay: -${Math.random() * 1}s;
+    `;
+    overlay.appendChild(drop);
+  }
+  overlay.classList.add('active');
+
+  // Water all flowers
+  flowers.forEach(f => {
+    if (!f.watered) {
+      f.water++;
+      f.watered = true;
+      if (f.stage < 5) {
+        f.stage = Math.min(5, f.stage + 1);
+        if (f.stage === 5 && !f.bloomed) {
+          f.bloomed = true;
+          flowerCount++;
+        }
+        createFlowerSVG(f);
+      }
+    }
+  });
+
+  seeds = Math.min(seeds + 1, 99);
+  updateUI();
+  showPopup(window.innerWidth / 2, 200, '🌧 Rain! All flowers watered', '#81d4fa');
+
+  setTimeout(() => overlay.classList.remove('active'), 4000);
+  setTimeout(() => overlay.innerHTML = '', 5000);
+}
+
+function updateUI() {
+  document.getElementById('seedCount').textContent = seeds;
+  document.getElementById('flowerCount').textContent = flowerCount;
+  document.getElementById('dayCount').textContent = day;
+}
+
+function spawnParticles(x, y, emojis, count) {
+  for (let i = 0; i < count; i++) {
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+      p.style.cssText = `left: ${x + (Math.random()-0.5)*60}px; top: ${y}px; animation-delay: ${Math.random()*0.3}s;`;
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 1800);
+    }, i * 80);
+  }
+}
+
+function showPopup(x, y, text, color) {
+  const p = document.createElement('div');
+  p.className = 'popup';
+  p.textContent = text;
+  p.style.cssText = `left: ${x}px; top: ${y}px; color: ${color}; transform: translateX(-50%);`;
+  document.body.appendChild(p);
+  setTimeout(() => p.remove(), 1300);
+}
+
+function spawnRing(x, gardenTop) {
+  const ring = document.createElement('div');
+  ring.className = 'grow-ring';
+  ring.style.cssText = `left: ${x}px; top: ${gardenTop + 8}px;`;
+  document.body.appendChild(ring);
+  setTimeout(() => ring.remove(), 900);
+}
+
+// Garden click
+document.getElementById('garden').addEventListener('click', (e) => {
+  const rect = document.getElementById('garden').getBoundingClientRect();
+  const x = e.clientX;
+  if (tool === 'plant') {
+    plantFlower(x, e.clientY);
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
